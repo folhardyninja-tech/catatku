@@ -1,0 +1,218 @@
+import SwiftUI
+
+enum Theme {
+    static let accent = Color(hex: "5B5BD6")
+    static let income = Color(hex: "2F80ED")
+    static let expense = Color(hex: "EB5757")
+    static let transfer = Color(hex: "8E8E93")
+    static let radius: CGFloat = 22
+
+    static let palette = [
+        "5B5BD6", "2F80ED", "27AE60", "F2994A", "EB5757",
+        "9B51E0", "00A3A3", "E0559B", "8D6E63", "607D8B"
+    ]
+}
+
+extension Color {
+    init(hex: String) {
+        let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0
+        Scanner(string: s).scanHexInt64(&v)
+        let r = Double((v >> 16) & 0xFF) / 255
+        let g = Double((v >> 8) & 0xFF) / 255
+        let b = Double(v & 0xFF) / 255
+        self.init(red: r, green: g, blue: b)
+    }
+}
+
+enum Fmt {
+    static let idLocale = Locale(identifier: "id_ID")
+
+    static let number: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = idLocale
+        f.maximumFractionDigits = 0
+        return f
+    }()
+
+    static func plain(_ v: Double) -> String {
+        number.string(from: NSNumber(value: v.rounded())) ?? "0"
+    }
+
+    static func money(_ v: Double, sign: Bool = false) -> String {
+        let s = plain(abs(v))
+        let prefix = v < 0 ? "-" : (sign && v > 0 ? "+" : "")
+        return "\(prefix)Rp\(s)"
+    }
+
+    /// 24.000 -> "24rb", 1.250.000 -> "1,3jt"
+    static func short(_ v: Double) -> String {
+        let a = abs(v)
+        if a >= 1_000_000 {
+            return String(format: "%.1fjt", a / 1_000_000)
+                .replacingOccurrences(of: ".0jt", with: "jt")
+                .replacingOccurrences(of: ".", with: ",")
+        }
+        if a >= 1000 { return "\(Int((a / 1000).rounded()))rb" }
+        return "\(Int(a))"
+    }
+
+    static func value(of text: String) -> Double {
+        Double(text.filter { $0.isASCII && $0.isNumber }) ?? 0
+    }
+
+    private static func df(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = idLocale
+        f.dateFormat = format
+        return f
+    }
+
+    static let monthYear = df("LLLL yyyy")
+    static let shortMonth = df("MMM")
+    static let weekday = df("EEEE")
+    static let dayMonth = df("d MMM yyyy")
+    static let dayMonthShort = df("d MMM")
+    static let time = df("HH.mm")
+}
+
+extension Calendar {
+    func startOfMonth(_ d: Date) -> Date {
+        date(from: dateComponents([.year, .month], from: d)) ?? d
+    }
+
+    func endOfMonth(_ d: Date) -> Date {
+        date(byAdding: .month, value: 1, to: startOfMonth(d)) ?? d
+    }
+}
+
+// MARK: - Reusable UI
+
+struct CardModifier: ViewModifier {
+    var padding: CGFloat = 16
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+    }
+}
+
+extension View {
+    func card(padding: CGFloat = 16) -> some View { modifier(CardModifier(padding: padding)) }
+}
+
+struct IconBadge: View {
+    let icon: String
+    let tint: Color
+    var size: CGFloat = 40
+
+    var body: some View {
+        Text(icon)
+            .font(.system(size: size * 0.5))
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                    .fill(tint.opacity(0.15))
+            )
+    }
+}
+
+struct MonthSwitcher: View {
+    @Binding var month: Date
+
+    var body: some View {
+        HStack {
+            Button { shift(-1) } label: { chevron("chevron.left") }
+                .buttonStyle(.borderless)
+            Spacer()
+            Text(Fmt.monthYear.string(from: month).capitalized)
+                .font(.headline)
+                .contentTransition(.numericText())
+            Spacer()
+            Button { shift(1) } label: { chevron("chevron.right") }
+                .buttonStyle(.borderless)
+        }
+    }
+
+    private func chevron(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.subheadline.weight(.bold))
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Color(.tertiarySystemFill)))
+            .foregroundStyle(.primary)
+    }
+
+    private func shift(_ n: Int) {
+        withAnimation(.snappy) {
+            month = Calendar.current.date(byAdding: .month, value: n, to: month) ?? month
+        }
+    }
+}
+
+struct SummaryRow: View {
+    let income: Double
+    let expense: Double
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item("Pemasukan", income, Theme.income)
+            Divider().frame(height: 34)
+            item("Pengeluaran", expense, Theme.expense)
+            Divider().frame(height: 34)
+            item("Selisih", income - expense, .primary)
+        }
+    }
+
+    private func item(_ title: String, _ v: Double, _ c: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(Fmt.money(v))
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(c)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// TextField angka yang otomatis memberi titik ribuan (15.000).
+struct MoneyField: View {
+    @Binding var text: String
+    var placeholder = "0"
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .keyboardType(.numberPad)
+            .onChange(of: text) { _, new in
+                let digits = new.filter { $0.isASCII && $0.isNumber }
+                let formatted = digits.isEmpty ? "" : Fmt.plain(Double(digits) ?? 0)
+                if formatted != new { text = formatted }
+            }
+    }
+}
+
+struct FieldRow<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            content
+        }
+        .padding(.vertical, 4)
+    }
+}
