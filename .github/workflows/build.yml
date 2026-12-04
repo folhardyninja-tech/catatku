@@ -33,9 +33,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pilih Xcode 26 (wajib untuk Liquid Glass)
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -z "$XC" ] && XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then
+            echo "::error::Xcode 26 tidak ada di runner ini. Jalankan ulang dengan runner macos-26-intel atau macos-26."
+            exit 1
+          fi
+          echo "Memakai $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+
       - name: Info runner & Xcode
         run: |
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
           echo "Runner: ${{ runner.os }} / ${{ runner.arch }}"
 
       - name: Install XcodeGen

@@ -154,7 +154,7 @@ struct StatsView: View {
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Statistik")
         }
     }
@@ -204,6 +204,7 @@ struct CategoryTxnList: View {
                 }
             }
         }
+        .appListBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { t in TxnEditor(txn: t, defaultDate: t.date) }

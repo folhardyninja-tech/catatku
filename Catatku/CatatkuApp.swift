@@ -15,14 +15,19 @@ struct CatatkuApp: App {
 struct RootView: View {
     var body: some View {
         TabView {
-            TransactionsView()
-                .tabItem { Label("Transaksi", systemImage: "list.bullet.rectangle.portrait") }
-            StatsView()
-                .tabItem { Label("Statistik", systemImage: "chart.pie") }
-            AccountsView()
-                .tabItem { Label("Akun", systemImage: "creditcard") }
-            SettingsView()
-                .tabItem { Label("Lainnya", systemImage: "ellipsis.circle") }
+            Tab("Transaksi", systemImage: "list.bullet.rectangle.portrait") {
+                TransactionsView()
+            }
+            Tab("Statistik", systemImage: "chart.pie") {
+                StatsView()
+            }
+            Tab("Akun", systemImage: "creditcard") {
+                AccountsView()
+            }
+            Tab("Lainnya", systemImage: "ellipsis.circle") {
+                SettingsView()
+            }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
     }
 }

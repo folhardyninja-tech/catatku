@@ -62,7 +62,7 @@ struct AccountsView: View {
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Akun")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -104,7 +104,7 @@ struct AccountCard: View {
             Spacer(minLength: 14)
             Text(account.group.uppercased())
                 .font(.caption2.weight(.semibold))
-                .opacity(0.8)
+                .opacity(0.85)
             Text(Fmt.money(balance))
                 .font(.title2.weight(.bold))
                 .monospacedDigit()
@@ -114,19 +114,10 @@ struct AccountCard: View {
         .foregroundStyle(.white)
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                .fill(LinearGradient(colors: [c, c.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .glassEffect(
+            .regular.tint(c.opacity(0.75)).interactive(),
+            in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
         )
-        .overlay(alignment: .bottomTrailing) {
-            Circle()
-                .fill(.white.opacity(0.10))
-                .frame(width: 120, height: 120)
-                .offset(x: 30, y: 40)
-                .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .shadow(color: c.opacity(0.25), radius: 8, y: 4)
     }
 }
 
@@ -170,6 +161,7 @@ struct AccountDetailView: View {
             }
         }
         .listSectionSpacing(.compact)
+        .appListBackground()
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -253,6 +245,7 @@ struct AccountEditor: View {
                     }
                 }
             }
+            .appListBackground()
             .navigationTitle(account == nil ? "Akun Baru" : "Ubah Akun")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -89,21 +89,62 @@ extension Calendar {
 
 // MARK: - Reusable UI
 
+/// Kartu Liquid Glass (iOS 26).
 struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
+    var tint: Color? = nil
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+            .glassEffect(
+                tint.map { Glass.regular.tint($0) } ?? .regular,
+                in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
             )
     }
 }
 
+/// Latar berwarna lembut supaya efek kaca terlihat.
+struct AppBackground: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let k: Double = scheme == .dark ? 1.3 : 1.0
+        ZStack {
+            Color(.systemGroupedBackground)
+            Circle()
+                .fill(Theme.accent.opacity(0.30 * k))
+                .frame(width: 360, height: 360)
+                .blur(radius: 90)
+                .offset(x: -150, y: -320)
+            Circle()
+                .fill(Theme.income.opacity(0.22 * k))
+                .frame(width: 300, height: 300)
+                .blur(radius: 90)
+                .offset(x: 170, y: -40)
+            Circle()
+                .fill(Color(hex: "E0559B").opacity(0.18 * k))
+                .frame(width: 340, height: 340)
+                .blur(radius: 100)
+                .offset(x: -120, y: 340)
+        }
+        .ignoresSafeArea()
+    }
+}
+
 extension View {
-    func card(padding: CGFloat = 16) -> some View { modifier(CardModifier(padding: padding)) }
+    func card(padding: CGFloat = 16, tint: Color? = nil) -> some View {
+        modifier(CardModifier(padding: padding, tint: tint))
+    }
+
+    func appBackground() -> some View {
+        background { AppBackground() }
+    }
+
+    /// Untuk List/Form: sembunyikan latar bawaan dan pakai latar aplikasi.
+    func appListBackground() -> some View {
+        scrollContentBackground(.hidden).background { AppBackground() }
+    }
 }
 
 struct IconBadge: View {
@@ -142,9 +183,9 @@ struct MonthSwitcher: View {
     private func chevron(_ name: String) -> some View {
         Image(systemName: name)
             .font(.subheadline.weight(.bold))
-            .frame(width: 34, height: 34)
-            .background(Circle().fill(Color(.tertiarySystemFill)))
+            .frame(width: 36, height: 36)
             .foregroundStyle(.primary)
+            .glassEffect(.regular.interactive(), in: Circle())
     }
 
     private func shift(_ n: Int) {

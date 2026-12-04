@@ -19,6 +19,7 @@ struct TransactionsView: View {
     @State private var editing: Txn?
     @State private var showingAdd = false
     @State private var search = ""
+    @State private var pendingDelete: Txn?
 
     enum Mode: String, CaseIterable, Identifiable {
         case daily = "Harian"
@@ -68,86 +69,75 @@ struct TransactionsView: View {
         let totals = Ledger.totals(monthTxns)
         let accs = accountMap
         let cats = categoryMap
+        let dayGroups = groups
 
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                List {
-                    Section {
-                        VStack(spacing: 16) {
-                            MonthSwitcher(month: $month)
-                            SummaryRow(income: totals.income, expense: totals.expense)
-                        }
-                        .card()
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    VStack(spacing: 16) {
+                        MonthSwitcher(month: $month)
+                        SummaryRow(income: totals.income, expense: totals.expense)
                     }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    .card()
 
-                    Section {
-                        Picker("Tampilan", selection: $mode) {
-                            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+                    Picker("Tampilan", selection: $mode) {
+                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    .pickerStyle(.segmented)
 
                     if mode == .calendar {
-                        Section {
-                            CalendarGrid(month: month, txns: monthTxns, selected: $selectedDay)
-                                .card(padding: 10)
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                        CalendarGrid(month: month, txns: monthTxns, selected: $selectedDay)
+                            .card(padding: 10)
                     }
 
-                    if groups.isEmpty {
-                        Section {
-                            ContentUnavailableView(
-                                "Belum ada transaksi",
-                                systemImage: "tray",
-                                description: Text("Ketuk + untuk mencatat pemasukan atau pengeluaran.")
-                            )
-                        }
-                        .listRowBackground(Color.clear)
+                    if dayGroups.isEmpty {
+                        ContentUnavailableView(
+                            "Belum ada transaksi",
+                            systemImage: "tray",
+                            description: Text("Ketuk + untuk mencatat pemasukan atau pengeluaran.")
+                        )
+                        .padding(.top, 30)
                     }
 
-                    ForEach(groups) { g in
-                        Section {
-                            ForEach(g.items) { t in
+                    ForEach(dayGroups) { g in
+                        VStack(spacing: 0) {
+                            DayHeader(day: g.day, items: g.items)
+                                .padding(.bottom, 8)
+                            ForEach(Array(g.items.enumerated()), id: \.element.id) { i, t in
+                                if i > 0 { Divider().padding(.leading, 52) }
                                 TxnRow(txn: t, accounts: accs, categories: cats)
+                                    .padding(.vertical, 6)
                                     .contentShape(Rectangle())
                                     .onTapGesture { editing = t }
-                                    .swipeActions {
-                                        Button(role: .destructive) {
-                                            context.delete(t)
-                                            try? context.save()
-                                        } label: {
-                                            Label("Hapus", systemImage: "trash")
-                                        }
+                                    .contextMenu {
+                                        Button { editing = t } label: { Label("Ubah", systemImage: "pencil") }
+                                        Button { duplicate(t) } label: { Label("Salin jadi baru", systemImage: "doc.on.doc") }
+                                        Button(role: .destructive) { pendingDelete = t } label: { Label("Hapus", systemImage: "trash") }
                                     }
                             }
-                        } header: {
-                            DayHeader(day: g.day, items: g.items)
                         }
+                        .card(padding: 14)
                     }
 
-                    Color.clear.frame(height: 70)
-                        .listRowBackground(Color.clear)
+                    Color.clear.frame(height: 80)
                 }
-                .listStyle(.insetGrouped)
-                .listSectionSpacing(.compact)
-                .searchable(text: $search, prompt: "Cari catatan, kategori, akun")
-                .navigationTitle("Transaksi")
-
+                .padding(.horizontal)
+                .padding(.top, 4)
+            }
+            .appBackground()
+            .searchable(text: $search, prompt: "Cari catatan, kategori, akun")
+            .navigationTitle("Transaksi")
+            .overlay(alignment: .bottomTrailing) {
                 Button { showingAdd = true } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 58, height: 58)
-                        .background(Circle().fill(Theme.accent))
-                        .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 5)
+                        .frame(width: 44, height: 44)
                 }
-                .padding(20)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .tint(Theme.accent)
+                .padding(.trailing, 20)
+                .padding(.bottom, 16)
             }
             .onChange(of: month) { selectedDay = nil }
             .sheet(isPresented: $showingAdd) {
@@ -156,7 +146,32 @@ struct TransactionsView: View {
             .sheet(item: $editing) { t in
                 TxnEditor(txn: t, defaultDate: t.date)
             }
+            .confirmationDialog("Hapus transaksi ini?",
+                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                                titleVisibility: .visible) {
+                Button("Hapus", role: .destructive) {
+                    if let t = pendingDelete {
+                        context.delete(t)
+                        try? context.save()
+                    }
+                    pendingDelete = nil
+                }
+            }
         }
+    }
+
+    private func duplicate(_ src: Txn) {
+        let t = Txn()
+        t.txType = src.txType
+        t.amount = src.amount
+        t.accountID = src.accountID
+        t.toAccountID = src.toAccountID
+        t.categoryID = src.categoryID
+        t.subcategory = src.subcategory
+        t.note = src.note
+        t.date = Date()
+        context.insert(t)
+        try? context.save()
     }
 
     /// Kalau sedang pilih tanggal di kalender, transaksi baru memakai tanggal itu.
@@ -177,11 +192,9 @@ struct DayHeader: View {
         HStack(alignment: .center, spacing: 10) {
             Text(Calendar.current.component(.day, from: day), format: .number)
                 .font(.title2.weight(.bold))
-                .foregroundStyle(.primary)
             VStack(alignment: .leading, spacing: 0) {
                 Text(Fmt.weekday.string(from: day).capitalized)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
                 Text(Fmt.monthYear.string(from: day).capitalized)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -195,8 +208,6 @@ struct DayHeader: View {
             }
         }
         .monospacedDigit()
-        .textCase(nil)
-        .padding(.top, 6)
     }
 }
 
@@ -267,7 +278,6 @@ struct TxnRow: View {
                 Text(caption).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -341,8 +351,8 @@ struct CalendarGrid: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .top)
                 .padding(.top, 4)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isSel ? Theme.accent.opacity(0.18) : Color.clear)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(isSel ? Theme.accent.opacity(0.22) : Color.clear)
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {

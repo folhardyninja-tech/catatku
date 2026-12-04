@@ -106,7 +106,7 @@ struct TxnEditor: View {
                                 Label("Salin jadi baru", systemImage: "doc.on.doc")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
 
                             Button(role: .destructive) {
                                 confirmDelete = true
@@ -114,7 +114,7 @@ struct TxnEditor: View {
                                 Label("Hapus", systemImage: "trash")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                         }
                         .controlSize(.large)
                     }
@@ -122,7 +122,7 @@ struct TxnEditor: View {
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle(txn == nil ? "Catat Baru" : "Ubah Transaksi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -232,7 +232,7 @@ struct TypePicker: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
+        .glassEffect(.regular, in: Capsule())
     }
 }
 
