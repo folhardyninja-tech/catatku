@@ -5,7 +5,7 @@ Fiturnya mirip Money Manager, dengan tampilan kartu yang bersih.
 
 ## Fitur
 
-- **Transaksi**: daftar harian per bulan, ringkasan pemasukan/pengeluaran/selisih, pencarian, geser untuk hapus
+- **Transaksi**: daftar harian per bulan, ringkasan pemasukan/pengeluaran/total, pencarian, geser untuk hapus
 - **Kalender**: total per hari; ketuk tanggal untuk menyaring, dan tombol + langsung memakai tanggal itu
 - **Catat cepat**: pengeluaran, pemasukan, transfer antar-akun; kategori + subkategori; catatan; salin jadi baru
 - **Statistik**: donat per kategori (ketuk untuk melihat transaksinya) dan grafik 6 bulan

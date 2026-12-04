@@ -205,7 +205,7 @@ struct SummaryRow: View {
             Divider().frame(height: 34)
             item("Pengeluaran", expense, Theme.expense)
             Divider().frame(height: 34)
-            item("Selisih", income - expense, .primary)
+            item("Total", income - expense, .primary)
         }
     }
 
