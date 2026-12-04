@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
@@ -64,17 +65,13 @@ struct SettingsView: View {
             }
             .appListBackground()
             .navigationTitle("Lainnya")
-            // Hanya satu fileImporter dan tanpa fileExporter: kalau keduanya dipasang di view yang sama,
-            // SwiftUI cuma menjalankan salah satunya, jadi tombol impor tidak membuka apa-apa.
-            .fileImporter(isPresented: $importing,
-                          allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, .text, .data],
-                          allowsMultipleSelection: false) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first { runImport(url) }
-                case .failure(let e):
-                    show("Gagal membuka file: \(e.localizedDescription)")
+            // Pemilih file UIKit: fileImporter SwiftUI di iOS 26 kadang tidak merespons saat file diketuk.
+            .sheet(isPresented: $importing) {
+                DocumentPicker(types: CSVService.importTypes) { url in
+                    importing = false
+                    runImport(url)
                 }
+                .ignoresSafeArea()
             }
             .alert("Catatku", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -95,47 +92,7 @@ struct SettingsView: View {
     }
 
     private func runImport(_ url: URL) {
-        isWorking = true
-        defer { isWorking = false }
-
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-
-        do {
-            let data = try Self.readFile(url)
-            guard let text = Self.decode(data), !text.isEmpty else {
-                show("File tidak bisa dibaca sebagai teks. Pastikan formatnya CSV.")
-                return
-            }
-            let r = try CSVService.importText(text, into: context)
-            var lines = ["\(r.added) transaksi berhasil diimpor."]
-            if r.duplicates > 0 { lines.append("\(r.duplicates) dilewati karena sudah ada.") }
-            if r.skipped > 0 { lines.append("\(r.skipped) baris tidak terbaca.") }
-            if r.added > 0 { lines.append("Cek tab Akun: samakan saldo tiap akun dengan saldo aslimu lewat tombol Ubah.") }
-            show(lines.joined(separator: "\n"))
-        } catch {
-            show(error.localizedDescription)
-        }
-    }
-
-    /// Membaca file lewat NSFileCoordinator supaya file iCloud Drive yang belum terunduh ikut diunduh dulu.
-    private static func readFile(_ url: URL) throws -> Data {
-        var coordError: NSError?
-        var result: Result<Data, Error> = .failure(ImportError.empty)
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
-            result = Result { try Data(contentsOf: readURL) }
-        }
-        if let e = coordError { throw e }
-        return try result.get()
-    }
-
-    private static func decode(_ data: Data) -> String? {
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
-            return String(data: data, encoding: .utf16)
-        }
-        return String(data: data, encoding: .utf8)
-            ?? String(data: data, encoding: .windowsCP1252)
-            ?? String(data: data, encoding: .isoLatin1)
+        show(CSVService.importFile(at: url, into: context))
     }
 
     private func wipe() {
@@ -287,5 +244,33 @@ struct CategoryEditor: View {
         }
         try? context.save()
         dismiss()
+    }
+}
+
+/// Pembungkus UIDocumentPickerViewController. File disalin ke dalam aplikasi (asCopy),
+/// jadi tidak perlu izin akses khusus.
+struct DocumentPicker: UIViewControllerRepresentable {
+    let types: [UTType]
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        vc.allowsMultipleSelection = false
+        vc.shouldShowFileExtensions = true
+        vc.delegate = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
     }
 }

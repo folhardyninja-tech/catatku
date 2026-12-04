@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UniformTypeIdentifiers
 
 struct ImportResult {
     var added = 0
@@ -20,6 +21,48 @@ enum ImportError: LocalizedError {
 }
 
 enum CSVService {
+
+    static let importTypes: [UTType] = [.commaSeparatedText, .tabSeparatedText, .plainText, .text, .data]
+
+    /// Membaca file lalu mengimpornya. Mengembalikan pesan untuk ditampilkan.
+    static func importFile(at url: URL, into context: ModelContext) -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try readFile(url)
+            guard let text = decode(data), !text.isEmpty else {
+                return "File tidak bisa dibaca sebagai teks. Pastikan formatnya CSV."
+            }
+            let r = try importText(text, into: context)
+            var lines = ["\(r.added) transaksi berhasil diimpor."]
+            if r.duplicates > 0 { lines.append("\(r.duplicates) dilewati karena sudah ada.") }
+            if r.skipped > 0 { lines.append("\(r.skipped) baris tidak terbaca.") }
+            if r.added > 0 { lines.append("Cek tab Akun: samakan saldo tiap akun dengan saldo aslimu lewat tombol Ubah.") }
+            return lines.joined(separator: "\n")
+        } catch {
+            return "Gagal impor: \(error.localizedDescription)"
+        }
+    }
+
+    /// Lewat NSFileCoordinator supaya file iCloud Drive yang belum terunduh ikut diunduh dulu.
+    static func readFile(_ url: URL) throws -> Data {
+        var coordError: NSError?
+        var result: Result<Data, Error> = .failure(ImportError.empty)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            result = Result { try Data(contentsOf: readURL) }
+        }
+        if let e = coordError { throw e }
+        return try result.get()
+    }
+
+    static func decode(_ data: Data) -> String? {
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+            return String(data: data, encoding: .utf16)
+        }
+        return String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1252)
+            ?? String(data: data, encoding: .isoLatin1)
+    }
 
     // MARK: Parsing
 

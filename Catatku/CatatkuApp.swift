@@ -13,6 +13,9 @@ struct CatatkuApp: App {
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var context
+    @State private var importMessage: String?
+
     var body: some View {
         TabView {
             Tab("Transaksi", systemImage: "list.bullet.rectangle.portrait") {
@@ -29,5 +32,15 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // CSV yang dibagikan dari app Files ("Bagikan › Catatku")
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            importMessage = CSVService.importFile(at: url, into: context)
+        }
+        .alert("Impor CSV", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importMessage ?? "")
+        }
     }
 }
