@@ -1,6 +1,15 @@
 import SwiftUI
 import SwiftData
 
+/// Isian awal untuk transaksi baru (mis. tombol "Bayar tagihan").
+struct TxnPreset {
+    var type: TxType = .expense
+    var accountID: UUID? = nil
+    var toAccountID: UUID? = nil
+    var amount: Double = 0
+    var note: String = ""
+}
+
 struct TxnEditor: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -9,6 +18,7 @@ struct TxnEditor: View {
 
     let txn: Txn?
     let defaultDate: Date
+    var preset: TxnPreset? = nil
 
     @State private var type: TxType = .expense
     @State private var amountText = ""
@@ -20,6 +30,7 @@ struct TxnEditor: View {
     @State private var note = ""
     @State private var loaded = false
     @State private var confirmDelete = false
+    @State private var photos: [PhotoItem] = []
     @FocusState private var amountFocused: Bool
 
     private var amount: Double { Fmt.value(of: amountText) }
@@ -98,6 +109,8 @@ struct TxnEditor: View {
                     }
                     .card()
 
+                    PhotoAttachmentSection(photos: $photos)
+
                     if txn != nil {
                         HStack(spacing: 12) {
                             Button {
@@ -106,7 +119,7 @@ struct TxnEditor: View {
                                 Label("Salin jadi baru", systemImage: "doc.on.doc")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
 
                             Button(role: .destructive) {
                                 confirmDelete = true
@@ -114,7 +127,7 @@ struct TxnEditor: View {
                                 Label("Hapus", systemImage: "trash")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                         }
                         .controlSize(.large)
                     }
@@ -122,7 +135,7 @@ struct TxnEditor: View {
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle(txn == nil ? "Catat Baru" : "Ubah Transaksi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -137,7 +150,7 @@ struct TxnEditor: View {
             }
             .confirmationDialog("Hapus transaksi ini?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Hapus", role: .destructive) {
-                    if let t = txn { context.delete(t) }
+                    if let t = txn { Ledger.delete(t, in: context) }
                     try? context.save()
                     dismiss()
                 }
@@ -155,7 +168,7 @@ struct TxnEditor: View {
         Picker("", selection: binding) {
             Text("Pilih").tag(UUID?.none)
             ForEach(visibleAccounts) { a in
-                Text(a.name).tag(Optional(a.uid))
+                Label(a.name, systemImage: a.kind.icon).tag(Optional(a.uid))
             }
         }
         .pickerStyle(.menu)
@@ -174,12 +187,28 @@ struct TxnEditor: View {
             categoryID = t.categoryID
             subcategory = t.subcategory
             note = t.note
+            let id = t.uid
+            let stored = (try? context.fetch(FetchDescriptor<TxPhoto>(
+                predicate: #Predicate { $0.txnID == id },
+                sortBy: [SortDescriptor(\.sortIndex), SortDescriptor(\.createdAt)]
+            ))) ?? []
+            photos = stored.map { PhotoItem(id: $0.uid, data: $0.data, storedID: $0.uid) }
         } else {
             Seed.ensureDefaults(context)
             date = defaultDate
             let first = accounts.first(where: { !$0.isHidden })?.uid
                 ?? (try? context.fetch(FetchDescriptor<Account>(sortBy: [SortDescriptor(\.sortIndex)])))?.first?.uid
             accountID = first
+            if let p = preset {
+                type = p.type
+                if let a = p.accountID { accountID = a }
+                toAccountID = p.toAccountID
+                if accountID == toAccountID {
+                    accountID = accounts.first(where: { !$0.isHidden && $0.uid != p.toAccountID && !$0.kind.isCard })?.uid
+                }
+                if p.amount > 0 { amountText = Fmt.plain(p.amount) }
+                note = p.note
+            }
             amountFocused = true
         }
     }
@@ -199,8 +228,26 @@ struct TxnEditor: View {
         let t = txn ?? Txn()
         apply(to: t)
         if txn == nil { context.insert(t) }
+        syncPhotos(for: t)
         try? context.save()
         dismiss()
+    }
+
+    /// Simpan foto baru, hapus yang dibuang, dan perbarui urutannya.
+    private func syncPhotos(for t: Txn) {
+        let id = t.uid
+        let stored = (try? context.fetch(FetchDescriptor<TxPhoto>(predicate: #Predicate { $0.txnID == id }))) ?? []
+        let keep = Set(photos.compactMap(\.storedID))
+        for p in stored where !keep.contains(p.uid) { context.delete(p) }
+        let byID = Dictionary(stored.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        for (i, item) in photos.enumerated() {
+            if let sid = item.storedID, let existing = byID[sid] {
+                existing.sortIndex = i
+            } else {
+                context.insert(TxPhoto(txnID: id, data: item.data, sortIndex: i))
+            }
+        }
+        t.photoCount = photos.count
     }
 
     private func duplicate() {
@@ -232,7 +279,7 @@ struct TypePicker: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
+        .glassEffect(.regular, in: Capsule())
     }
 }
 

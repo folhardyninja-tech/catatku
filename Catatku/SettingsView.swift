@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
@@ -8,29 +9,35 @@ struct SettingsView: View {
     @Query(sort: \Account.sortIndex) private var accounts: [Account]
     @Query(sort: \TxCategory.sortIndex) private var categories: [TxCategory]
 
-    @State private var importing = false
-    @State private var exporting = false
-    @State private var exportDoc: CSVDocument?
-    @State private var message: String?
+    @State private var picker: PickerKind?
+    @State private var pickedURL: URL?
     @State private var confirmWipe = false
+
+    enum PickerKind: String, Identifiable {
+        case backup, csv
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Button { importing = true } label: {
-                        Label("Impor CSV (Money Manager)", systemImage: "square.and.arrow.down")
+                    Button { picker = .backup } label: {
+                        Label("Impor Backup Money Manager (.mmbak)", systemImage: "arrow.down.doc")
                     }
-                    Button {
-                        exportDoc = CSVDocument(text: CSVService.export(txns: txns, accounts: accounts, categories: categories))
-                        exporting = true
-                    } label: {
+                    Button { picker = .csv } label: {
+                        Label("Impor CSV", systemImage: "square.and.arrow.down")
+                    }
+                    ShareLink(
+                        item: CSVExportFile(text: CSVService.export(txns: txns, accounts: accounts, categories: categories)),
+                        preview: SharePreview("Backup Catatku")
+                    ) {
                         Label("Ekspor CSV / Backup", systemImage: "square.and.arrow.up")
                     }
                 } header: {
                     Text("Data")
                 } footer: {
-                    Text("Bisa membaca file ekspor Money Manager (Period, Accounts, Category, Note, IDR, Income/Expense) maupun file backup dari aplikasi ini. Transaksi yang sudah ada tidak akan dobel.")
+                    Text("Backup Money Manager paling lengkap: semua akun, kategori, subkategori, transfer, dan catatan ikut. Buat di Money Manager lewat Lainnya › Backup › Ekspor ke file (.mmbak), lalu simpan ke app Files. Untuk ekspor dari Catatku, pilih \"Simpan ke File\".")
                 }
 
                 Section("Kelola") {
@@ -52,25 +59,20 @@ struct SettingsView: View {
                         Label("Hapus semua data", systemImage: "trash")
                     }
                 } footer: {
-                    Text("Catatku 1.0 · data hanya tersimpan di iPhone ini. Rutin ekspor backup, ya.")
+                    Text("Catatku 1.2 · data hanya tersimpan di iPhone ini. Rutin ekspor backup, ya.")
                 }
             }
+            .appListBackground()
             .navigationTitle("Lainnya")
-            .fileImporter(isPresented: $importing,
-                          allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText, .text]) { result in
-                handleImport(result)
+            // Pemilih file UIKit: fileImporter SwiftUI di iOS 26 kadang tidak merespons saat file diketuk.
+            .sheet(item: $picker) { kind in
+                DocumentPicker(types: kind == .backup ? [.moneyManagerBackup, .data] : CSVService.importTypes) { url in
+                    picker = nil
+                    pickedURL = url
+                }
+                .ignoresSafeArea()
             }
-            .fileExporter(isPresented: $exporting,
-                          document: exportDoc,
-                          contentType: .commaSeparatedText,
-                          defaultFilename: "Catatku-\(Self.stamp.string(from: Date()))") { result in
-                if case .failure(let e) = result { message = "Gagal ekspor: \(e.localizedDescription)" }
-            }
-            .alert("Catatku", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(message ?? "")
-            }
+            .importHandler(url: $pickedURL)
             .confirmationDialog("Hapus semua transaksi, akun, dan kategori?", isPresented: $confirmWipe, titleVisibility: .visible) {
                 Button("Hapus semua", role: .destructive) { wipe() }
             } message: {
@@ -79,39 +81,8 @@ struct SettingsView: View {
         }
     }
 
-    private static let stamp: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    private func handleImport(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure(let e):
-            message = "Gagal membuka file: \(e.localizedDescription)"
-        case .success(let url):
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let data = try Data(contentsOf: url)
-                let text = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .utf16)
-                    ?? String(data: data, encoding: .isoLatin1)
-                    ?? ""
-                let r = try CSVService.importText(text, into: context)
-                var lines = ["\(r.added) transaksi berhasil diimpor."]
-                if r.duplicates > 0 { lines.append("\(r.duplicates) dilewati karena sudah ada.") }
-                if r.skipped > 0 { lines.append("\(r.skipped) baris tidak terbaca.") }
-                if r.added > 0 { lines.append("Cek tab Akun: samakan saldo tiap akun dengan saldo aslimu lewat tombol Ubah.") }
-                message = lines.joined(separator: "\n")
-            } catch {
-                message = error.localizedDescription
-            }
-        }
-    }
-
     private func wipe() {
+        try? context.delete(model: TxPhoto.self)
         try? context.delete(model: Txn.self)
         try? context.delete(model: Account.self)
         try? context.delete(model: TxCategory.self)
@@ -119,18 +90,20 @@ struct SettingsView: View {
     }
 }
 
-struct CSVDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
-    var text: String
+/// File CSV untuk ShareLink (Simpan ke File, AirDrop, dll.).
+struct CSVExportFile: Transferable {
+    let text: String
 
-    init(text: String) { self.text = text }
-
-    init(configuration: ReadConfiguration) throws {
-        text = String(data: configuration.file.regularFileContents ?? Data(), encoding: .utf8) ?? ""
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(text.utf8))
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .commaSeparatedText) { file in
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyy-MM-dd"
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Catatku-\(f.string(from: Date())).csv")
+            try file.text.write(to: url, atomically: true, encoding: .utf8)
+            return SentTransferredFile(url)
+        }
     }
 }
 
@@ -183,6 +156,7 @@ struct CategoryManagerView: View {
                 Text("Geser ke kiri untuk menghapus. Transaksi lama dengan kategori yang dihapus akan tertulis \"Tanpa kategori\".")
             }
         }
+        .appListBackground()
         .navigationTitle("Kategori")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }
@@ -227,6 +201,7 @@ struct CategoryEditor: View {
                     Text("Ketik satu emoji, misalnya 🍜 atau 🚌.")
                 }
             }
+            .appListBackground()
             .navigationTitle(category == nil ? "Kategori Baru" : "Ubah Kategori")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -256,5 +231,33 @@ struct CategoryEditor: View {
         }
         try? context.save()
         dismiss()
+    }
+}
+
+/// Pembungkus UIDocumentPickerViewController. File disalin ke dalam aplikasi (asCopy),
+/// jadi tidak perlu izin akses khusus.
+struct DocumentPicker: UIViewControllerRepresentable {
+    let types: [UTType]
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        vc.allowsMultipleSelection = false
+        vc.shouldShowFileExtensions = true
+        vc.delegate = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
     }
 }
