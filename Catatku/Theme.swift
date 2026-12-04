@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Theme {
-    static let accent = Color(hex: "5B5BD6")
+    static let accent = Color("AccentColor")
     static let income = Color(hex: "2F80ED")
     static let expense = Color(hex: "EB5757")
     static let transfer = Color(hex: "8E8E93")

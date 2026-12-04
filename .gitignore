@@ -1,5 +1,7 @@
 build/
 *.xcodeproj/
+# ikon dibuat oleh Tools/MakeIcons.swift (saat build di CI, atau manual di Mac)
+Catatku/Assets.xcassets/AppIcon.appiconset/icon-*.png
 Payload/
 *.ipa
 .DS_Store

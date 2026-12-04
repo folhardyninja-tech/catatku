@@ -16,6 +16,7 @@ Fiturnya mirip Money Manager, dengan tampilan kartu yang bersih.
 
 ```
 project.yml                 konfigurasi XcodeGen (membuat Catatku.xcodeproj)
+Tools/MakeIcons.swift       membuat ikon aplikasi (merah saat terang, hitam-merah saat gelap)
 .github/workflows/build.yml build otomatis di GitHub → file .ipa
 Catatku/
   CatatkuApp.swift          titik masuk + tab bar
@@ -33,7 +34,7 @@ Catatku/
 
 ### A. Punya Mac (paling mudah)
 1. `brew install xcodegen`
-2. Di folder ini: `xcodegen generate`
+2. Di folder ini: `swift Tools/MakeIcons.swift` (buat ikon), lalu `xcodegen generate`
 3. Buka `Catatku.xcodeproj`, pilih target **Catatku** › *Signing & Capabilities* › pilih Team (Apple ID gratis juga bisa).
    Kalau bundle ID bentrok, ganti `com.catatku.app` jadi unik, misalnya `com.namakamu.catatku`.
 4. Colok iPhone, pilih sebagai tujuan, tekan ▶︎.

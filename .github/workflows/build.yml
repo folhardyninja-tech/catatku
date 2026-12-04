@@ -38,6 +38,9 @@ jobs:
           xcodebuild -version
           echo "Runner: ${{ runner.os }} / ${{ runner.arch }}"
 
+      - name: Buat ikon aplikasi
+        run: swift Tools/MakeIcons.swift
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
