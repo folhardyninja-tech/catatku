@@ -78,8 +78,13 @@ enum Fmt {
 }
 
 extension Calendar {
+    /// Awal periode bulanan. Tanggalnya mengikuti setelan "Tanggal mulai bulan":
+    /// kalau diisi 25, periode 25 November – 24 Desember dihitung satu bulan.
     func startOfMonth(_ d: Date) -> Date {
-        date(from: dateComponents([.year, .month], from: d)) ?? d
+        guard let first = date(from: dateComponents([.year, .month], from: d)) else { return d }
+        let shifted = date(byAdding: .day, value: Prefs.monthStart - 1, to: first) ?? first
+        if d >= shifted { return shifted }
+        return date(byAdding: .month, value: -1, to: shifted) ?? shifted
     }
 
     func endOfMonth(_ d: Date) -> Date {
@@ -198,10 +203,13 @@ struct MonthSwitcher: View {
 struct SummaryRow: View {
     let income: Double
     let expense: Double
+    /// Bagian dari `income` yang dibawa dari bulan sebelumnya.
+    var carried: Double = 0
 
     var body: some View {
         HStack(spacing: 0) {
-            item("Pemasukan", income, Theme.income)
+            item("Pemasukan", income, Theme.income,
+                 note: carried == 0 ? nil : "carry over \((carried < 0 ? "-" : "") + Fmt.short(carried))")
             Divider().frame(height: 34)
             item("Pengeluaran", expense, Theme.expense)
             Divider().frame(height: 34)
@@ -209,7 +217,7 @@ struct SummaryRow: View {
         }
     }
 
-    private func item(_ title: String, _ v: Double, _ c: Color) -> some View {
+    private func item(_ title: String, _ v: Double, _ c: Color, note: String? = nil) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(Fmt.money(v))
@@ -218,6 +226,13 @@ struct SummaryRow: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+            if let note {
+                Text(note)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
         }
         .frame(maxWidth: .infinity)
     }

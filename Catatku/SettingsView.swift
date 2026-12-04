@@ -42,6 +42,11 @@ struct SettingsView: View {
 
                 Section("Kelola") {
                     NavigationLink {
+                        TxnSettingsView()
+                    } label: {
+                        Label("Pengaturan Transaksi", systemImage: "slider.horizontal.3")
+                    }
+                    NavigationLink {
                         CategoryManagerView()
                     } label: {
                         Label("Kategori", systemImage: "square.grid.2x2")

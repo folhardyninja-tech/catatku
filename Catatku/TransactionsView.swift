@@ -13,8 +13,10 @@ struct TransactionsView: View {
     @Query(sort: \Account.sortIndex) private var accounts: [Account]
     @Query(sort: \TxCategory.sortIndex) private var categories: [TxCategory]
 
+    @AppStorage(Prefs.carryOver) private var carryOver = true
+
     @State private var month = Calendar.current.startOfMonth(Date())
-    @State private var mode: Mode = .daily
+    @State private var mode: Mode = Prefs.startScreenIsCalendar ? .calendar : .daily
     @State private var selectedDay: Date?
     @State private var editing: Txn?
     @State private var showingAdd = false
@@ -36,13 +38,17 @@ struct TransactionsView: View {
         return allTxns.filter { $0.date >= start && $0.date < end }
     }
 
-    /// Ringkasan bulan terpilih. Pemasukan ikut membawa saldo dari bulan-bulan sebelumnya
-    /// (seperti Money Manager), jadi Total = saldo kumulatif sampai akhir bulan itu.
-    private var summary: (income: Double, expense: Double) {
+    /// Ringkasan bulan terpilih. Dengan carry over, Pemasukan ikut membawa saldo dari
+    /// bulan-bulan sebelumnya (seperti Money Manager), jadi Total = saldo kumulatif
+    /// sampai akhir bulan itu. Saldo awal akun juga dihitung, karena tidak berasal
+    /// dari transaksi mana pun.
+    private var summary: (income: Double, expense: Double, carried: Double) {
         let current = Ledger.totals(monthTxns)
+        guard carryOver else { return (current.income, current.expense, 0) }
         let before = Ledger.totals(allTxns.filter { $0.date < month })
-        let carried = before.income - before.expense
-        return (current.income + carried, current.expense)
+        let opening = accounts.reduce(0) { $0 + $1.initialBalance }
+        let carried = before.income - before.expense + opening
+        return (current.income + carried, current.expense, carried)
     }
 
     private var filtered: [Txn] {
@@ -85,7 +91,9 @@ struct TransactionsView: View {
                 LazyVStack(spacing: 14) {
                     VStack(spacing: 16) {
                         MonthSwitcher(month: $month)
-                        SummaryRow(income: totals.income, expense: totals.expense)
+                        SummaryRow(income: totals.income,
+                                   expense: totals.expense,
+                                   carried: totals.carried)
                     }
                     .card()
 
@@ -227,6 +235,9 @@ struct TxnRow: View {
     var perspective: UUID? = nil
     var showDate = false
 
+    @AppStorage(Prefs.showNote) private var showNote = true
+    @AppStorage(Prefs.showTime) private var showTime = true
+
     private var category: TxCategory? { txn.categoryID.flatMap { categories[$0] } }
     private var accountName: String { txn.accountID.flatMap { accounts[$0]?.name } ?? "Akun terhapus" }
     private var toName: String { txn.toAccountID.flatMap { accounts[$0]?.name } ?? "Akun terhapus" }
@@ -237,15 +248,23 @@ struct TxnRow: View {
     }
 
     private var title: String {
-        if txn.txType == .transfer { return txn.note.isEmpty ? "Transfer" : txn.note }
-        return txn.note.isEmpty ? categoryName : txn.note
+        if txn.txType == .transfer {
+            return (showNote && !txn.note.isEmpty) ? txn.note : "Transfer"
+        }
+        if showNote, !txn.note.isEmpty { return txn.note }
+        return categoryName
     }
 
     private var subtitle: String {
-        if txn.txType == .transfer { return "\(accountName) → \(toName)" }
-        let sub = txn.subcategory.isEmpty ? "" : " · \(txn.subcategory)"
-        if txn.note.isEmpty { return txn.subcategory.isEmpty ? accountName : txn.subcategory }
-        return categoryName + sub
+        let base: String
+        if txn.txType == .transfer {
+            base = "\(accountName) → \(toName)"
+        } else if !showNote || txn.note.isEmpty {
+            base = txn.subcategory.isEmpty ? accountName : txn.subcategory
+        } else {
+            base = categoryName + (txn.subcategory.isEmpty ? "" : " · \(txn.subcategory)")
+        }
+        return showTime ? "\(Fmt.time.string(from: txn.date)) · \(base)" : base
     }
 
     private var signedAmount: Double {
@@ -267,7 +286,6 @@ struct TxnRow: View {
 
     private var caption: String {
         if showDate { return Fmt.dayMonthShort.string(from: txn.date) }
-        if txn.txType == .transfer { return Fmt.time.string(from: txn.date) }
         return accountName
     }
 

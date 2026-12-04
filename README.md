@@ -11,6 +11,7 @@ Fiturnya mirip Money Manager, dengan tampilan kartu yang bersih.
 - **Statistik**: donat per kategori (ketuk untuk melihat transaksinya) dan grafik 6 bulan
 - **Akun**: kartu warna per akun, total saldo, riwayat per akun, *Saldo sekarang* untuk menyamakan saldo
 - **Lainnya**: impor CSV Money Manager, ekspor/backup CSV, kelola kategori
+- **Setelan transaksi**: carry over, tanggal mulai bulan, tampilan awal, catatan & jam, autocomplete
 
 ## Struktur
 
@@ -27,6 +28,7 @@ Catatku/
   StatsView.swift           tab Statistik
   AccountsView.swift        tab Akun, detail & form akun
   SettingsView.swift        tab Lainnya, kategori
+  TxnSettings.swift         setelan transaksi (carry over, tanggal mulai bulan, tampilan)
   CSVService.swift          impor & ekspor CSV
 ```
 

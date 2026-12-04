@@ -92,6 +92,9 @@ struct ImportHandler: ViewModifier {
                 if r.accounts > 0 { lines.append("\(r.accounts) akun dan \(r.categories) kategori dibuat.") }
                 if r.duplicates > 0 { lines.append("\(r.duplicates) transaksi dilewati karena sudah ada.") }
                 if r.skipped > 0 { lines.append("\(r.skipped) baris tidak terbaca.") }
+                if r.orphanTransfers > 0 {
+                    lines.append("\(r.orphanTransfers) transfer yang pasangannya sudah dihapus di Money Manager dicatat sebagai pemasukan/pengeluaran, supaya saldo tetap sama.")
+                }
                 if r.photoRefs > 0 {
                     lines.append("Foto nota (\(r.photoRefs)) tidak ikut, karena file backup Money Manager tidak menyimpan fotonya.")
                 }

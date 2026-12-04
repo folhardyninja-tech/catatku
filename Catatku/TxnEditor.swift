@@ -15,6 +15,7 @@ struct TxnEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Account.sortIndex) private var accounts: [Account]
     @Query(sort: \TxCategory.sortIndex) private var categories: [TxCategory]
+    @Query(sort: \Txn.date, order: .reverse) private var recentTxns: [Txn]
 
     let txn: Txn?
     let defaultDate: Date
@@ -31,9 +32,25 @@ struct TxnEditor: View {
     @State private var loaded = false
     @State private var confirmDelete = false
     @State private var photos: [PhotoItem] = []
+    @AppStorage(Prefs.autocomplete) private var autocomplete = true
     @FocusState private var amountFocused: Bool
 
     private var amount: Double { Fmt.value(of: amountText) }
+
+    /// Catatan lama yang awalannya sama dengan yang sedang diketik.
+    private var noteSuggestions: [String] {
+        guard autocomplete, note.count >= 2 else { return [] }
+        let typed = note.lowercased()
+        var seen: Set<String> = [note]
+        var out: [String] = []
+        for t in recentTxns {
+            let candidate = t.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard candidate.count > note.count, candidate.lowercased().hasPrefix(typed) else { continue }
+            if seen.insert(candidate).inserted { out.append(candidate) }
+            if out.count == 3 { break }
+        }
+        return out
+    }
 
     private var visibleAccounts: [Account] { accounts.filter { !$0.isHidden || $0.uid == accountID || $0.uid == toAccountID } }
 
@@ -106,6 +123,23 @@ struct TxnEditor: View {
                         Text("Catatan").font(.subheadline.weight(.semibold))
                         TextField("Misal: makan siang", text: $note, axis: .vertical)
                             .lineLimit(1...4)
+                        if !noteSuggestions.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(noteSuggestions, id: \.self) { s in
+                                        Button { note = s } label: {
+                                            Text(s)
+                                                .font(.caption)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(Capsule().fill(Color(.tertiarySystemGroupedBackground)))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
                     }
                     .card()
 

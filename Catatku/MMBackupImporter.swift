@@ -15,6 +15,8 @@ enum MMBackupImporter {
         var accounts = 0
         var categories = 0
         var photoRefs = 0
+        /// Transfer yang hanya punya satu sisi (pasangannya sudah dihapus di MM).
+        var orphanTransfers = 0
     }
 
     enum Failure: LocalizedError {
@@ -62,6 +64,20 @@ enum MMBackupImporter {
             usedAssets.insert(r.str("ZASSETUID"))
             let to = r.str("ZTOASSETUID")
             if !to.isEmpty { usedAssets.insert(to) }
+        }
+
+        // Transfer di Money Manager tersimpan sebagai dua baris: ZDO_TYPE 3 (keluar) dan
+        // 4 (masuk). Pasangan sisi keluarnya didata dulu, supaya baris "masuk" yang
+        // pasangannya sudah dihapus di MM tetap tercatat dan saldo tidak berkurang.
+        func pairKey(amount: Double, date: Double, asset: String) -> String {
+            "\(String(format: "%.2f", amount))|\(String(format: "%.3f", date))|\(asset)"
+        }
+        var unpairedOutgoing: [String: Int] = [:]
+        for r in txRows where r.str("ZDO_TYPE") == "3" {
+            let key = pairKey(amount: abs(r.double("ZAMOUNT") ?? r.double("ZAMOUNTACCOUNT") ?? 0),
+                              date: r.double("ZDATE") ?? 0,
+                              asset: r.str("ZTOASSETUID"))
+            unpairedOutgoing[key, default: 0] += 1
         }
 
         // ---- Akun ----
@@ -156,14 +172,21 @@ enum MMBackupImporter {
         for r in txRows {
             let ext = r.str("ZUID")
             let type = r.str("ZDO_TYPE")
+            let amount = abs(r.double("ZAMOUNT") ?? r.double("ZAMOUNTACCOUNT") ?? 0)
+            let ts = r.double("ZDATE") ?? 0
 
-            // Transfer tercatat dua kali (3 = keluar, 4 = masuk). Cukup ambil yang keluar.
-            if type == "4" { continue }
+            // Transfer masuk: kalau sisi keluarnya ada, transaksinya sudah tercatat sekali.
+            if type == "4" {
+                let key = pairKey(amount: amount, date: ts, asset: r.str("ZASSETUID"))
+                if let n = unpairedOutgoing[key], n > 0 {
+                    unpairedOutgoing[key] = n - 1
+                    continue
+                }
+            }
             if !ext.isEmpty && existingTxIDs.contains(ext) { result.duplicates += 1; continue }
 
             guard let acc = accountByExt[r.str("ZASSETUID")] else { result.skipped += 1; continue }
-            let amount = abs(r.double("ZAMOUNT") ?? r.double("ZAMOUNTACCOUNT") ?? 0)
-            guard amount > 0, let ts = r.double("ZDATE") else { result.skipped += 1; continue }
+            guard amount > 0, ts > 0 else { result.skipped += 1; continue }
 
             let t = Txn()
             t.externalID = ext
@@ -177,9 +200,21 @@ enum MMBackupImporter {
 
             switch type {
             case "3":
-                guard let to = accountByExt[r.str("ZTOASSETUID")] else { result.skipped += 1; continue }
-                t.txType = .transfer
-                t.toAccountID = to.uid
+                if let to = accountByExt[r.str("ZTOASSETUID")] {
+                    t.txType = .transfer
+                    t.toAccountID = to.uid
+                } else {
+                    // Tujuan transfernya tidak ada: catat sebagai pengeluaran supaya
+                    // saldo tidak bertambah diam-diam.
+                    t.txType = .expense
+                    t.categoryID = category(named: "Transfer Keluar", icon: "🔁", kind: .expense).uid
+                    result.orphanTransfers += 1
+                }
+            case "4":
+                // Transfer masuk tanpa pasangan (sisi keluarnya sudah dihapus di MM).
+                t.txType = .income
+                t.categoryID = category(named: "Transfer Masuk", icon: "🔁", kind: .income).uid
+                result.orphanTransfers += 1
             case "0", "7":
                 t.txType = .income
                 let (c, sub) = resolveCategory(r.str("ZCATEGORYUID"), kind: .income)
