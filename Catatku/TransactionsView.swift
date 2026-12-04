@@ -36,6 +36,15 @@ struct TransactionsView: View {
         return allTxns.filter { $0.date >= start && $0.date < end }
     }
 
+    /// Ringkasan bulan terpilih. Pemasukan ikut membawa saldo dari bulan-bulan sebelumnya
+    /// (seperti Money Manager), jadi Total = saldo kumulatif sampai akhir bulan itu.
+    private var summary: (income: Double, expense: Double) {
+        let current = Ledger.totals(monthTxns)
+        let before = Ledger.totals(allTxns.filter { $0.date < month })
+        let carried = before.income - before.expense
+        return (current.income + carried, current.expense)
+    }
+
     private var filtered: [Txn] {
         var list = monthTxns
         if mode == .calendar, let d = selectedDay {
@@ -66,7 +75,7 @@ struct TransactionsView: View {
     }
 
     var body: some View {
-        let totals = Ledger.totals(monthTxns)
+        let totals = summary
         let accs = accountMap
         let cats = categoryMap
         let dayGroups = groups
