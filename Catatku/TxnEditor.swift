@@ -33,6 +33,7 @@ struct TxnEditor: View {
     @State private var confirmDelete = false
     @State private var photos: [PhotoItem] = []
     @AppStorage(Prefs.autocomplete) private var autocomplete = true
+    @AppStorage(Prefs.inputOrder) private var inputOrder = "jumlah"
     @FocusState private var amountFocused: Bool
 
     private var amount: Double { Fmt.value(of: amountText) }
@@ -66,58 +67,13 @@ struct TxnEditor: View {
                 VStack(spacing: 16) {
                     TypePicker(selection: $type)
 
-                    VStack(spacing: 6) {
-                        Text("Jumlah").font(.caption).foregroundStyle(.secondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("Rp")
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            MoneyField(text: $amountText)
-                                .font(.system(size: 40, weight: .bold, design: .rounded))
-                                .foregroundStyle(type.color)
-                                .multilineTextAlignment(.leading)
-                                .focused($amountFocused)
-                                .fixedSize()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .card()
+                    if inputOrder == "kategori" { categoryCard }
 
-                    VStack(spacing: 4) {
-                        FieldRow("Tanggal") {
-                            DatePicker("", selection: $date)
-                                .labelsHidden()
-                        }
-                        Divider()
-                        FieldRow(type == .transfer ? "Dari akun" : "Akun") {
-                            accountPicker($accountID)
-                        }
-                        if type == .transfer {
-                            Divider()
-                            FieldRow("Ke akun") {
-                                accountPicker($toAccountID)
-                            }
-                        }
-                    }
-                    .card(padding: 14)
+                    amountCard
 
-                    if type != .transfer {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Kategori").font(.subheadline.weight(.semibold))
-                            CategoryGrid(
-                                categories: categories.filter { $0.kindRaw == type.rawValue },
-                                selection: $categoryID,
-                                tint: type.color
-                            )
-                            TextField("Subkategori (opsional)", text: $subcategory)
-                                .padding(12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(Color(.tertiarySystemGroupedBackground))
-                                )
-                        }
-                        .card()
-                    }
+                    detailsCard
+
+                    if inputOrder != "kategori" { categoryCard }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Catatan").font(.subheadline.weight(.semibold))
@@ -209,6 +165,68 @@ struct TxnEditor: View {
         .labelsHidden()
     }
 
+    @ViewBuilder
+    private var amountCard: some View {
+        VStack(spacing: 6) {
+            Text("Jumlah").font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("Rp")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                MoneyField(text: $amountText)
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .foregroundStyle(type.color)
+                    .multilineTextAlignment(.leading)
+                    .focused($amountFocused)
+                    .fixedSize()
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .card()
+    }
+
+    @ViewBuilder
+    private var detailsCard: some View {
+        VStack(spacing: 4) {
+            FieldRow("Tanggal") {
+                DatePicker("", selection: $date)
+                    .labelsHidden()
+            }
+            Divider()
+            FieldRow(type == .transfer ? "Dari akun" : "Akun") {
+                accountPicker($accountID)
+            }
+            if type == .transfer {
+                Divider()
+                FieldRow("Ke akun") {
+                    accountPicker($toAccountID)
+                }
+            }
+        }
+        .card(padding: 14)
+    }
+
+    @ViewBuilder
+    private var categoryCard: some View {
+        if type != .transfer {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Kategori").font(.subheadline.weight(.semibold))
+                CategoryGrid(
+                    categories: categories.filter { $0.kindRaw == type.rawValue },
+                    selection: $categoryID,
+                    tint: type.color
+                )
+                TextField("Subkategori (opsional)", text: $subcategory)
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(.tertiarySystemGroupedBackground))
+                    )
+            }
+            .card()
+        }
+    }
+
     private func load() {
         guard !loaded else { return }
         loaded = true
@@ -243,7 +261,7 @@ struct TxnEditor: View {
                 if p.amount > 0 { amountText = Fmt.plain(p.amount) }
                 note = p.note
             }
-            amountFocused = true
+            amountFocused = inputOrder != "kategori"
         }
     }
 

@@ -14,8 +14,10 @@ struct TransactionsView: View {
     @Query(sort: \TxCategory.sortIndex) private var categories: [TxCategory]
 
     @AppStorage(Prefs.carryOver) private var carryOver = true
+    @AppStorage(Prefs.period) private var periodRaw = PeriodMode.monthly.rawValue
 
-    @State private var month = Calendar.current.startOfMonth(Date())
+    @State private var anchor = Date()
+    @State private var editingRange = false
     @State private var mode: Mode = Prefs.startScreenIsCalendar ? .calendar : .daily
     @State private var selectedDay: Date?
     @State private var editing: Txn?
@@ -32,27 +34,30 @@ struct TransactionsView: View {
     private var accountMap: [UUID: Account] { indexAccounts(accounts) }
     private var categoryMap: [UUID: TxCategory] { indexCategories(categories) }
 
-    private var monthTxns: [Txn] {
-        let start = month
-        let end = Calendar.current.endOfMonth(month)
+    private var period: Period {
+        Period(mode: PeriodMode(rawValue: periodRaw) ?? .monthly, anchor: anchor)
+    }
+
+    private var periodTxns: [Txn] {
+        let start = period.start
+        let end = period.end
         return allTxns.filter { $0.date >= start && $0.date < end }
     }
 
-    /// Ringkasan bulan terpilih. Dengan carry over, Pemasukan ikut membawa saldo dari
-    /// bulan-bulan sebelumnya (seperti Money Manager), jadi Total = saldo kumulatif
-    /// sampai akhir bulan itu. Saldo awal akun juga dihitung, karena tidak berasal
-    /// dari transaksi mana pun.
+    /// Ringkasan periode yang dilihat. Dengan carry over, Pemasukan ikut membawa saldo
+    /// dari semua transaksi sebelum periode ini (ditambah saldo awal akun), jadi Total
+    /// sama dengan saldo sampai akhir periode — seperti Money Manager.
     private var summary: (income: Double, expense: Double, carried: Double) {
-        let current = Ledger.totals(monthTxns)
+        let current = Ledger.totals(periodTxns)
         guard carryOver else { return (current.income, current.expense, 0) }
-        let before = Ledger.totals(allTxns.filter { $0.date < month })
+        let before = Ledger.totals(allTxns.filter { $0.date < period.start })
         let opening = accounts.reduce(0) { $0 + $1.initialBalance }
         let carried = before.income - before.expense + opening
         return (current.income + carried, current.expense, carried)
     }
 
     private var filtered: [Txn] {
-        var list = monthTxns
+        var list = periodTxns
         if mode == .calendar, let d = selectedDay {
             list = list.filter { Calendar.current.isDate($0.date, inSameDayAs: d) }
         }
@@ -89,8 +94,18 @@ struct TransactionsView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    VStack(spacing: 16) {
-                        MonthSwitcher(month: $month)
+                    VStack(spacing: 14) {
+                        HStack {
+                            Picker("Periode", selection: $periodRaw) {
+                                ForEach(PeriodMode.allCases) { Text($0.label).tag($0.rawValue) }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(.secondary)
+                            Spacer(minLength: 0)
+                        }
+                        PeriodHeader(period: period,
+                                     onShift: { shiftPeriod($0) },
+                                     onEditRange: { editingRange = true })
                         SummaryRow(income: totals.income,
                                    expense: totals.expense,
                                    carried: totals.carried)
@@ -103,7 +118,9 @@ struct TransactionsView: View {
                     .pickerStyle(.segmented)
 
                     if mode == .calendar {
-                        CalendarGrid(month: month, txns: monthTxns, selected: $selectedDay)
+                        CalendarGrid(month: Calendar.current.startOfMonth(anchor),
+                                     txns: periodTxns,
+                                     selected: $selectedDay)
                             .card(padding: 10)
                     }
 
@@ -122,7 +139,8 @@ struct TransactionsView: View {
                                 .padding(.bottom, 8)
                             ForEach(Array(g.items.enumerated()), id: \.element.id) { i, t in
                                 if i > 0 { Divider().padding(.leading, 52) }
-                                TxnRow(txn: t, accounts: accs, categories: cats)
+                                TxnRow(txn: t, accounts: accs, categories: cats,
+                                       onShiftDate: { shiftDate(t, days: $0) })
                                     .padding(.vertical, 6)
                                     .contentShape(Rectangle())
                                     .onTapGesture { editing = t }
@@ -156,7 +174,14 @@ struct TransactionsView: View {
                 .padding(.trailing, 20)
                 .padding(.bottom, 16)
             }
-            .onChange(of: month) { selectedDay = nil }
+            .onChange(of: periodRaw) { _, new in
+                selectedDay = nil
+                if new == PeriodMode.trend.rawValue { editingRange = true }
+            }
+            .onChange(of: anchor) { _, _ in selectedDay = nil }
+            .sheet(isPresented: $editingRange) {
+                TrendRangeSheet()
+            }
             .sheet(isPresented: $showingAdd) {
                 TxnEditor(txn: nil, defaultDate: defaultNewDate)
             }
@@ -188,6 +213,17 @@ struct TransactionsView: View {
         t.note = src.note
         t.date = Date()
         context.insert(t)
+        try? context.save()
+    }
+
+    private func shiftPeriod(_ n: Int) {
+        withAnimation(.snappy) { anchor = period.shifted(n) }
+    }
+
+    /// Geser satu baris untuk memindahkan tanggalnya (-1 = sehari sebelumnya).
+    private func shiftDate(_ t: Txn, days: Int) {
+        guard let d = Calendar.current.date(byAdding: .day, value: days, to: t.date) else { return }
+        t.date = d
         try? context.save()
     }
 
@@ -234,9 +270,13 @@ struct TxnRow: View {
     let categories: [UUID: TxCategory]
     var perspective: UUID? = nil
     var showDate = false
+    /// Kalau diisi, baris bisa digeser ke kiri/kanan untuk memindah tanggalnya.
+    var onShiftDate: ((Int) -> Void)? = nil
 
     @AppStorage(Prefs.showNote) private var showNote = true
     @AppStorage(Prefs.showTime) private var showTime = true
+    @AppStorage(Prefs.swipeDate) private var swipeEnabled = true
+    @State private var dragOffset: CGFloat = 0
 
     private var category: TxCategory? { txn.categoryID.flatMap { categories[$0] } }
     private var accountName: String { txn.accountID.flatMap { accounts[$0]?.name } ?? "Akun terhapus" }
@@ -312,6 +352,33 @@ struct TxnRow: View {
                 Text(caption).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+        .offset(x: dragOffset)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(abs(dragOffset) > 60 ? Theme.accent.opacity(0.14) : Color.clear)
+        )
+        .simultaneousGesture(swipeGesture)
+    }
+
+    /// Geser ke kiri = tanggal maju sehari, ke kanan = tanggal mundur sehari.
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onChanged { value in
+                guard swipeEnabled, onShiftDate != nil,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                dragOffset = max(-120, min(120, value.translation.width))
+            }
+            .onEnded { value in
+                guard swipeEnabled, onShiftDate != nil,
+                      abs(value.translation.width) > abs(value.translation.height) else {
+                    withAnimation(.snappy) { dragOffset = 0 }
+                    return
+                }
+                let dx = value.translation.width
+                withAnimation(.snappy) { dragOffset = 0 }
+                guard abs(dx) > 60 else { return }
+                onShiftDate?(dx < 0 ? 1 : -1)
+            }
     }
 }
 

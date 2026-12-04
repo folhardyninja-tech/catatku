@@ -2,8 +2,11 @@ import SwiftUI
 
 enum Theme {
     static let accent = Color("AccentColor")
-    static let income = Color(hex: "2F80ED")
-    static let expense = Color(hex: "EB5757")
+    /// Biru & merah dasar. Bisa ditukar lewat setelan "Tukar warna".
+    private static let blue = Color(hex: "2F80ED")
+    private static let red = Color(hex: "EB5757")
+    static var income: Color { Prefs.swapColorsOn ? red : blue }
+    static var expense: Color { Prefs.swapColorsOn ? blue : red }
     static let transfer = Color(hex: "8E8E93")
     static let radius: CGFloat = 22
 
@@ -70,6 +73,7 @@ enum Fmt {
     }
 
     static let monthYear = df("LLLL yyyy")
+    static let year = df("yyyy")
     static let shortMonth = df("MMM")
     static let weekday = df("EEEE")
     static let dayMonth = df("d MMM yyyy")
@@ -89,6 +93,15 @@ extension Calendar {
 
     func endOfMonth(_ d: Date) -> Date {
         date(byAdding: .month, value: 1, to: startOfMonth(d)) ?? d
+    }
+
+    /// Awal minggu menurut kalender perangkat (Senin/Minggu mengikuti regional).
+    func startOfWeek(_ d: Date) -> Date {
+        date(from: dateComponents([.yearForWeekOfYear, .weekOfYear], from: d)) ?? startOfDay(for: d)
+    }
+
+    func startOfYear(_ d: Date) -> Date {
+        date(from: dateComponents([.year], from: d)) ?? d
     }
 }
 

@@ -5,13 +5,13 @@ Fiturnya mirip Money Manager, dengan tampilan kartu yang bersih.
 
 ## Fitur
 
-- **Transaksi**: daftar harian per bulan, ringkasan pemasukan/pengeluaran/total (pemasukan membawa saldo bulan sebelumnya), pencarian, geser untuk hapus
+- **Transaksi**: daftar harian per periode (mingguan, bulanan, tahunan, rentang tanggal, keseluruhan), ringkasan pemasukan/pengeluaran/total dengan carry over, pencarian, geser baris untuk memindah tanggal
 - **Kalender**: total per hari; ketuk tanggal untuk menyaring, dan tombol + langsung memakai tanggal itu
 - **Catat cepat**: pengeluaran, pemasukan, transfer antar-akun; kategori + subkategori; catatan; salin jadi baru
 - **Statistik**: donat per kategori (ketuk untuk melihat transaksinya) dan grafik 6 bulan
 - **Akun**: kartu warna per akun, total saldo, riwayat per akun, *Saldo sekarang* untuk menyamakan saldo
-- **Lainnya**: impor CSV Money Manager, ekspor/backup CSV, kelola kategori
-- **Setelan transaksi**: carry over, tanggal mulai bulan, tampilan awal, catatan & jam, autocomplete
+- **Lainnya**: impor backup/CSV Money Manager, ekspor/backup CSV, kelola kategori
+- **Setelan transaksi**: carry over, periode, tanggal mulai bulan, tampilan awal, catatan & jam, tukar warna pemasukan–pengeluaran, urutan input, autocomplete, geser baris
 
 ## Struktur
 
@@ -29,6 +29,7 @@ Catatku/
   AccountsView.swift        tab Akun, detail & form akun
   SettingsView.swift        tab Lainnya, kategori
   TxnSettings.swift         setelan transaksi (carry over, tanggal mulai bulan, tampilan)
+  Period.swift              periode mingguan/bulanan/tahunan/rentang/keseluruhan
   CSVService.swift          impor & ekspor CSV
 ```
 
