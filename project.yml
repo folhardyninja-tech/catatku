@@ -14,7 +14,10 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Catatku
+      # Info.plist dibuat XcodeGen dari blok `info` di bawah, jadi jangan ikut jadi resource.
+      - path: Catatku
+        excludes:
+          - Info.plist
     info:
       path: Catatku/Info.plist
       properties:

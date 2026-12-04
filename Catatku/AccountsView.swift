@@ -173,7 +173,9 @@ struct AccountDetailView: View {
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button("Ubah") { editingAccount = true }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Ubah") { editingAccount = true }
+            }
         }
         .sheet(isPresented: $editingAccount) {
             AccountEditor(account: account, currentBalance: balance)

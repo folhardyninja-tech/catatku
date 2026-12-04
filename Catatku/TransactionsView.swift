@@ -293,19 +293,25 @@ struct CalendarGrid: View {
         return range.compactMap { cal.date(byAdding: .day, value: $0 - 1, to: month) }
     }
 
-    var body: some View {
-        var totals: [Date: (Double, Double)] = [:]
+    /// Total (pemasukan, pengeluaran) tiap hari.
+    private var totals: [Date: (Double, Double)] {
+        var result: [Date: (Double, Double)] = [:]
         for t in txns {
             let d = cal.startOfDay(for: t.date)
-            var cur = totals[d] ?? (0, 0)
+            var cur = result[d] ?? (0, 0)
             if t.txType == .income { cur.0 += t.amount }
             if t.txType == .expense { cur.1 += t.amount }
-            totals[d] = cur
+            result[d] = cur
         }
+        return result
+    }
+
+    var body: some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
         let symbols = weekdaySymbols
+        let totals = self.totals
 
-        return LazyVGrid(columns: cols, spacing: 4) {
+        LazyVGrid(columns: cols, spacing: 4) {
             ForEach(0..<7, id: \.self) { i in
                 Text(symbols[i])
                     .font(.caption2.weight(.semibold))
