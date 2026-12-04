@@ -6,12 +6,12 @@ on:
       runner:
         description: "Runner macOS (ganti kalau antrean panjang)"
         type: choice
-        default: macos-15-intel
+        default: macos-26-intel
         options:
-          - macos-15-intel
           - macos-26-intel
-          - macos-15
           - macos-26
+          - macos-15-intel
+          - macos-15
   push:
     branches: [ main ]
 
@@ -25,7 +25,8 @@ jobs:
     # Runner macOS Intel: kolamnya terpisah dari arm64, yang jadi biang antrean panjang
     # ("The job was not acquired by Runner of type hosted"). Spesifikasinya juga lebih besar
     # (4 CPU / 14 GB, sedangkan arm64 3 CPU / 7 GB).
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    # macOS 26 dipilih karena image itulah yang membawa Xcode 26 (wajib untuk Liquid Glass).
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
