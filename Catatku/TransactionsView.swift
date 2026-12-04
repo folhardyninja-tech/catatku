@@ -151,7 +151,7 @@ struct TransactionsView: View {
                                 titleVisibility: .visible) {
                 Button("Hapus", role: .destructive) {
                     if let t = pendingDelete {
-                        context.delete(t)
+                        Ledger.delete(t, in: context)
                         try? context.save()
                     }
                     pendingDelete = nil
@@ -266,7 +266,14 @@ struct TxnRow: View {
         HStack(spacing: 12) {
             IconBadge(icon: icon, tint: txn.txType.color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if txn.photoCount > 0 {
+                        Image(systemName: "paperclip")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)

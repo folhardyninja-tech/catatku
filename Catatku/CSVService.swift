@@ -199,14 +199,15 @@ enum CSVService {
         return (nil, t)
     }
 
-    static func guessGroup(_ name: String) -> String {
+    static func guessKind(_ name: String) -> AccountKind {
         let n = name.lowercased()
-        if n.contains("cash") || n.contains("tunai") || n.contains("dompet") { return "Tunai" }
-        if n.contains("wallet") || n.contains("gopay") || n.contains("ovo") || n.contains("dana") || n.contains("shopeepay") { return "E-Wallet" }
-        if n.contains("darurat") || n.contains("tabungan") { return "Tabungan" }
-        if n.contains("bank") || n.contains("bca") || n.contains("bri") || n.contains("bni") || n.contains("mandiri") || n.contains("jago") || n.contains("blu") || n.contains("krom") { return "Bank" }
-        if n.contains("kredit") || n.contains("credit") || n.contains("paylater") { return "Kartu Kredit" }
-        return "Lainnya"
+        if n.contains("kredit") || n.contains("credit") || n.contains("paylater") { return .credit }
+        if n.contains("debit") || n.contains("atm") { return .debit }
+        if n.contains("cash") || n.contains("tunai") || n.contains("dompet") { return .cash }
+        if n.contains("wallet") || n.contains("gopay") || n.contains("ovo") || n.contains("dana") || n.contains("shopeepay") { return .ewallet }
+        if n.contains("darurat") || n.contains("tabungan") { return .savings }
+        if n.contains("bank") || n.contains("bca") || n.contains("bri") || n.contains("bni") || n.contains("mandiri") || n.contains("jago") || n.contains("blu") || n.contains("krom") { return .bank }
+        return .other
     }
 
     private static func key(_ t: Txn) -> String {
@@ -256,7 +257,9 @@ enum CSVService {
         func account(_ name: String) -> Account {
             let k = name.lowercased()
             if let a = accByName[k] { return a }
-            let a = Account(name: name, group: guessGroup(name),
+            var kind = guessKind(name)
+            if kind == .debit { kind = .bank }   // dari CSV tidak tahu rekening induknya
+            let a = Account(name: name, kind: kind,
                             colorHex: Theme.palette[accounts.count % Theme.palette.count],
                             sortIndex: accounts.count)
             context.insert(a)

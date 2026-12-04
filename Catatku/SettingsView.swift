@@ -9,26 +9,25 @@ struct SettingsView: View {
     @Query(sort: \Account.sortIndex) private var accounts: [Account]
     @Query(sort: \TxCategory.sortIndex) private var categories: [TxCategory]
 
-    @State private var importing = false
-    @State private var isWorking = false
-    @State private var message: String?
+    @State private var picker: PickerKind?
+    @State private var pickedURL: URL?
     @State private var confirmWipe = false
+
+    enum PickerKind: String, Identifiable {
+        case backup, csv
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Button { importing = true } label: {
-                        HStack {
-                            Label("Impor CSV (Money Manager)", systemImage: "square.and.arrow.down")
-                            if isWorking {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
+                    Button { picker = .backup } label: {
+                        Label("Impor Backup Money Manager (.mmbak)", systemImage: "arrow.down.doc")
                     }
-                    .disabled(isWorking)
-
+                    Button { picker = .csv } label: {
+                        Label("Impor CSV", systemImage: "square.and.arrow.down")
+                    }
                     ShareLink(
                         item: CSVExportFile(text: CSVService.export(txns: txns, accounts: accounts, categories: categories)),
                         preview: SharePreview("Backup Catatku")
@@ -38,7 +37,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Data")
                 } footer: {
-                    Text("Bisa membaca file ekspor Money Manager (Period, Accounts, Category, Note, IDR, Income/Expense) maupun file backup dari aplikasi ini. Transaksi yang sudah ada tidak akan dobel. Untuk ekspor, pilih \"Simpan ke File\".")
+                    Text("Backup Money Manager paling lengkap: semua akun, kategori, subkategori, transfer, dan catatan ikut. Buat di Money Manager lewat Lainnya › Backup › Ekspor ke file (.mmbak), lalu simpan ke app Files. Untuk ekspor dari Catatku, pilih \"Simpan ke File\".")
                 }
 
                 Section("Kelola") {
@@ -60,24 +59,20 @@ struct SettingsView: View {
                         Label("Hapus semua data", systemImage: "trash")
                     }
                 } footer: {
-                    Text("Catatku 1.1 · data hanya tersimpan di iPhone ini. Rutin ekspor backup, ya.")
+                    Text("Catatku 1.2 · data hanya tersimpan di iPhone ini. Rutin ekspor backup, ya.")
                 }
             }
             .appListBackground()
             .navigationTitle("Lainnya")
             // Pemilih file UIKit: fileImporter SwiftUI di iOS 26 kadang tidak merespons saat file diketuk.
-            .sheet(isPresented: $importing) {
-                DocumentPicker(types: CSVService.importTypes) { url in
-                    importing = false
-                    runImport(url)
+            .sheet(item: $picker) { kind in
+                DocumentPicker(types: kind == .backup ? [.moneyManagerBackup, .data] : CSVService.importTypes) { url in
+                    picker = nil
+                    pickedURL = url
                 }
                 .ignoresSafeArea()
             }
-            .alert("Catatku", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(message ?? "")
-            }
+            .importHandler(url: $pickedURL)
             .confirmationDialog("Hapus semua transaksi, akun, dan kategori?", isPresented: $confirmWipe, titleVisibility: .visible) {
                 Button("Hapus semua", role: .destructive) { wipe() }
             } message: {
@@ -86,16 +81,8 @@ struct SettingsView: View {
         }
     }
 
-    /// Tampilkan pesan setelah jendela pemilih file benar-benar tertutup.
-    private func show(_ text: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { message = text }
-    }
-
-    private func runImport(_ url: URL) {
-        show(CSVService.importFile(at: url, into: context))
-    }
-
     private func wipe() {
+        try? context.delete(model: TxPhoto.self)
         try? context.delete(model: Txn.self)
         try? context.delete(model: Account.self)
         try? context.delete(model: TxCategory.self)
